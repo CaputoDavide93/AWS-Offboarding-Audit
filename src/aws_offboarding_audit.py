@@ -81,9 +81,23 @@ HIGH_SIGNAL_PREFIXES = (
 )
 DESTRUCTIVE_HINTS = ("Delete", "Terminate", "Remove", "Revoke", "Detach", "Disable")
 DEFAULT_REQUEST_PARAMS_LIMIT = 32768
-# Read-only permission sets only. AdministratorAccess is never tried by default; it is
-# reachable only through --allow-fallback-role (or by naming it in --role-preference).
+# Read-only permission sets only. Admin is never tried by default: --allow-fallback-role
+# skips the privileged names below, so AdministratorAccess is reachable only by naming it
+# in --role-preference.
 DEFAULT_ROLE_PREFERENCE = ["ReadOnlyAccess", "SecurityAudit", "ViewOnlyAccess", "AWSReadOnlyAccess"]
+# Permission sets --allow-fallback-role will not pick on its own (matched on the name, and
+# on "AdministratorAccess-<suffix>" variants such as AdministratorAccess-Amplify).
+PRIVILEGED_ROLES = ("AdministratorAccess", "PowerUserAccess", "IAMFullAccess",
+                    "AWSOrganizationsFullAccess")
+
+
+def is_privileged_role(name: str) -> bool:
+    return any(name == p or name.startswith(p + "-") for p in PRIVILEGED_ROLES)
+
+
+def fallback_role(roles: list[str]) -> str | None:
+    """The first non-privileged permission set, alphabetically, or None."""
+    return next((r for r in sorted(roles) if not is_privileged_role(r)), None)
 COLLECTOR_SCHEMA_VERSION = 2
 ACCESS_ERRORS = {
     "AccessDenied", "AccessDeniedException", "UnrecognizedClientException",
@@ -208,15 +222,20 @@ def discover_accounts(token: str, sso_region: str, role_pref: list[str],
             continue
         chosen = next((p for p in role_pref if p in roles), None)
         if not chosen and allow_fallback_role:
-            chosen = sorted(roles)[0]
-            log(f"  ! {acct['accountId']}: none of {role_pref} available, using {chosen} "
-                "(--allow-fallback-role)")
+            chosen = fallback_role(roles)
+            if chosen:
+                log(f"  ! {acct['accountId']}: none of {role_pref} available, using {chosen} "
+                    "(--allow-fallback-role)")
         if not chosen:
-            log(f"  ! {acct['accountId']}: no preferred role available, account skipped")
-            failures.append(_discovery_failure(
-                acct, "role_selection", "NoPreferredRole",
-                "None of the preferred roles is available; pass --allow-fallback-role to use "
-                "another permission set."))
+            log(f"  ! {acct['accountId']}: no usable role available, account skipped")
+            if allow_fallback_role:
+                message = ("None of the preferred roles is available and the account offers only "
+                           "privileged permission sets, which --allow-fallback-role never picks. "
+                           "Name one in --role-preference to use it.")
+            else:
+                message = ("None of the preferred roles is available; pass --allow-fallback-role to "
+                           "use another non-admin permission set.")
+            failures.append(_discovery_failure(acct, "role_selection", "NoPreferredRole", message))
             continue
         resolved.append(
             {
@@ -841,8 +860,9 @@ def build_parser(defaults: dict | None = None) -> argparse.ArgumentParser:
                         help="Preferred permission sets, in order.")
     parser.add_argument("--allow-fallback-role", action="store_true",
                         help="When none of --role-preference is available in an account, use its "
-                             "first other permission set (alphabetical, may be AdministratorAccess). "
-                             "This is the only way admin is used unless you name it in --role-preference. "
+                             "first other permission set (alphabetical). AdministratorAccess, "
+                             "PowerUserAccess, IAMFullAccess and AWSOrganizationsFullAccess are "
+                             "never picked this way: name one in --role-preference to use it. "
                              "Default: skip the account and report it as uncovered.")
     parser.add_argument("--accounts", nargs="*", help="Restrict to these account IDs.")
     parser.add_argument("--account-concurrency", type=int, default=4)

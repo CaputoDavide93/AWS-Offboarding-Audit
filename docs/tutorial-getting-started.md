@@ -7,7 +7,7 @@ filter by severity, account, and date.
 
 ## What you'll need
 
-- Python 3.10+
+- Python 3.12+
 - AWS SSO access to the accounts you want to audit (for the real run; the
   synthetic run needs nothing)
 - An IAM Identity Center `sso-session` configured in `~/.aws/config` (see

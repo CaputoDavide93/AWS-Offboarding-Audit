@@ -16,7 +16,7 @@ Your sign-in reached no account with a role the collector can use. Check that yo
 
 ## An account is missing from the plan
 
-The account is not assigned to you in IAM Identity Center, or none of its roles match `role_preference`. Ask the Identity Center administrator to assign a read-only permission set, or name the right one with `--role-preference`. The collector does not fall back to another permission set unless you pass `--allow-fallback-role`; an account it skips is listed in the manifest under `uncovered_accounts` and the run is marked `partial`.
+The account is not assigned to you in IAM Identity Center, or none of its roles match `role_preference`. Ask the Identity Center administrator to assign a read-only permission set, or name the right one with `--role-preference`. The collector does not fall back to another permission set unless you pass `--allow-fallback-role`, and even then it never picks `AdministratorAccess`, `PowerUserAccess`, `IAMFullAccess` or `AWSOrganizationsFullAccess` (name one in `--role-preference` if you really want it); an account it skips is listed in the manifest under `uncovered_accounts` and the run is marked `partial`.
 
 ## "boto3 is required"
 

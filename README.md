@@ -6,7 +6,7 @@
 
 **For security and IT teams: see what a departing engineer did in every AWS account, in one local report, with read-only access**
 
-![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![AWS CloudTrail](https://img.shields.io/badge/AWS-CloudTrail-FF9900?logo=amazonwebservices&logoColor=white)
 ![Read-only](https://img.shields.io/badge/AWS%20access-read--only-2E7D32)
 ![Secrets](https://img.shields.io/badge/Secrets-Gitleaks-2E7D32)
@@ -39,11 +39,20 @@ A fully synthetic report is in [docs/assets/example-report.html](docs/assets/exa
 
 The main trade-off: it works from CloudTrail Event History by default, which holds 90 days of management events only. Longer ranges and data events need CloudTrail Lake. Its ratings are review priorities for a human, not findings of intent.
 
+### When to use this, and when not to
+
+| Use it when | Look elsewhere when |
+|---|---|
+| Someone with AWS access is leaving and you want a first-pass review of what they changed, across many accounts, in an afternoon | You need a forensic or legal-grade investigation: this is a triage report, and its ratings are review priorities, not findings of intent |
+| Your accounts sit behind IAM Identity Center, and you can get a read-only permission set in each | You use long-lived IAM users or another SSO setup: the collector signs in through Identity Center only |
+| The last 90 days of management events are enough, or you have CloudTrail Lake for longer | You need data events or older history and have neither CloudTrail Lake nor an Athena setup to query |
+| You want everything to stay on your machine | You want a continuously running detection service: this is a one-off report, not monitoring |
+
 ---
 
 ## 🚀 Quick Start
 
-You need Python 3.10 or newer. For a real run you also need IAM Identity Center access with a read-only permission set such as `SecurityAudit` in each account. You can try the tool first without AWS access.
+You need Python 3.12 or newer. For a real run you also need IAM Identity Center access with a read-only permission set such as `SecurityAudit` in each account. You can try the tool first without AWS access.
 
 **1. Install**
 
@@ -52,7 +61,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-**2. See it on synthetic data**
+**2. See it on synthetic data** (`make venv && make demo` does the same and writes `working/demo.html`)
 
 ```bash
 mkdir -p working
@@ -160,7 +169,7 @@ inputs to the report, passed with `--state`, `--baseline` and `--analyze`.
 
 | Environment | Status |
 |---|---|
-| Python 3.10 and 3.12 on Linux (GitHub Actions) | `make check` runs on every push: secret scan, lint, tests, diagram and icon checks |
+| Python 3.12 and 3.14 on Linux (GitHub Actions) | `make check` runs on every push: secret scan, lint, tests, diagram and icon checks |
 | Python 3.14 on macOS | Tests and `make screenshots` run locally |
 | Windows | Untested |
 | Real AWS organisation, Event History | Unverified by the automated tests |
@@ -210,6 +219,7 @@ See [SECURITY.md](SECURITY.md) for handling and rotation guidance.
 ```bash
 make venv     # once
 make check    # secret scan, ruff, unit tests, diagram freshness
+make demo     # synthetic report at working/demo.html, no AWS access
 ```
 
 `make check` runs what CI runs, plus Gitleaks in CI. Tests need no AWS access. `tools/gen_diagram.py` draws the diagrams (standard library only); `make diagram` redraws them. `make screenshots` and `make social-preview` retake the screenshots and the social preview and are not part of CI; `make check` does verify that the icon matches the vendored brand kit.

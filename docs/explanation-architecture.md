@@ -29,7 +29,7 @@ same event contract, so they compose freely. See the
 [data contract reference](reference-data-contract.md) for the exact shape.
 
 `audit_intel.py` and `audit_analyst.py` intentionally depend only on the
-Python standard library, so the report stage runs on a bare Python 3.10+
+Python standard library, so the report stage runs on a bare Python 3.12+
 install with no AWS SDK required.
 
 ## Read-only by design
