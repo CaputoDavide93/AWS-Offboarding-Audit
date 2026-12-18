@@ -29,6 +29,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
+from audit_files import open_private
 from audit_intel import (C, H, M, L, SEV_LABEL, SEV_ORDER, classify_event,
                          detect_content, detect_sequences, load_traildiscover,
                          normalize_target)
@@ -1724,12 +1725,12 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             print(f"  ! Analyst pass failed: {exc}\n    Continuing without it.", file=sys.stderr)
 
-    with open(f"{args.out}.html", "w", encoding="utf-8") as fh:
+    with open_private(f"{args.out}.html") as fh:
         fh.write(render_html(rows, sequences, analysis, ctx))
-    with open(f"{args.out}.md", "w", encoding="utf-8") as fh:
+    with open_private(f"{args.out}.md") as fh:
         fh.write(render_markdown(rows, sequences, analysis, ctx))
     summary_path = f"{args.out}.summary.json"
-    with open(summary_path, "w", encoding="utf-8") as fh:
+    with open_private(summary_path) as fh:
         json.dump(build_report_summary(rows, sequences, ctx), fh, indent=2, sort_keys=True)
 
     counts = Counter(r["severity"] for r in rows)

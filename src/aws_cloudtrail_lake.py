@@ -28,7 +28,8 @@ def sql_literal(value: str) -> str:
 
 
 def build_query(event_data_store: str, start: datetime, end: datetime,
-                identifiers: list[str], include_reads: bool) -> str:
+                identifiers: list[str], include_reads: bool,
+                scope: str = "management-and-data") -> str:
     if not re.fullmatch(r"[A-Za-z0-9:/_-]+", event_data_store):
         raise ValueError("Invalid CloudTrail Lake event data store ID or ARN.")
     identity_terms = []
@@ -46,6 +47,8 @@ def build_query(event_data_store: str, start: datetime, end: datetime,
     ]
     if not include_reads:
         clauses.append("readOnly = false")
+    if scope == "management":
+        clauses.append("eventCategory = 'Management'")
     fields = (
         "eventTime, eventID, eventSource, eventName, awsRegion, recipientAccountId, "
         "userIdentity, sourceIPAddress, userAgent, errorCode, resources, "
@@ -55,11 +58,49 @@ def build_query(event_data_store: str, start: datetime, end: datetime,
 
 
 def lake_cells_to_dict(cells: list[dict]) -> dict:
-    return {
-        str(cell.get("Field", "")): cell.get("Value", "")
-        for cell in cells
-        if cell.get("Field")
-    }
+    """Merge one GetQueryResults row into a column -> value dict.
+
+    The API returns each row as a list of single-key maps, one per column
+    (``[{"eventName": "CreateUser"}, {"awsRegion": "eu-west-1"}]``). Older
+    hand-made exports used ``{"Field": name, "Value": value}`` cells; both are
+    accepted.
+    """
+    row: dict = {}
+    for cell in cells:
+        if not isinstance(cell, dict):
+            continue
+        if "Field" in cell and set(cell) <= {"Field", "Value"}:
+            if cell.get("Field"):
+                row[str(cell["Field"])] = cell.get("Value", "")
+            continue
+        for key, value in cell.items():
+            row[str(key)] = value
+    return row
+
+
+def _truthy(value) -> bool:
+    return value is True or str(value).strip().lower() == "true"
+
+
+def keep_source_row(source: dict, start: datetime, end: datetime,
+                    include_reads: bool, scope: str) -> bool:
+    """Apply the requested window, read filter and scope to one Lake row.
+
+    A live query filters in SQL, but an imported export is whatever the user
+    exported, so the same limits are enforced here and the manifest stays true.
+    """
+    try:
+        when = parse_timestamp(str(source.get("eventTime", "")))
+    except ValueError:
+        return False
+    if not start <= when <= end:
+        return False
+    if not include_reads and _truthy(source.get("readOnly")):
+        return False
+    category = str(source.get("eventCategory") or "Management").lower()
+    if scope == "management" and category != "management":
+        return False
+    return True
 
 
 def _json_value(value, fallback):
@@ -191,7 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     if start >= end:
         parser.error("--start must be earlier than --end")
     identifiers = [args.user] + args.also
-    query = (build_query(args.event_data_store, start, end, identifiers, args.include_reads)
+    query = (build_query(args.event_data_store, start, end, identifiers, args.include_reads,
+                         args.scope)
              if args.event_data_store else "")
     if args.dry_run:
         if not query:
@@ -204,6 +246,10 @@ def main(argv: list[str] | None = None) -> int:
             query_id, source_rows = "import", load_export(args.input)
         else:
             query_id, source_rows = execute_query(query, args.region)
+        source_rows = [
+            row for row in source_rows
+            if keep_source_row(row, start, end, args.include_reads, args.scope)
+        ]
         rows = [
             normalized for source_row in source_rows
             if (normalized := normalize_lake_row(
