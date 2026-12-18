@@ -12,7 +12,7 @@ You are signed in to more than one Identity Center portal. Add `--sso-session <n
 
 ## "No reachable accounts found."
 
-Your sign-in reached no account with a role the collector can use. Check that your permission set in each account is one of the names in `role_preference` (default order: `SecurityAudit`, `ReadOnlyAccess`), or pass `--role-preference` with the permission set you do have. Run with `--preflight` to see what is reachable.
+Your sign-in reached no account with a role the collector can use. Check that your permission set in each account is one of the names in `role_preference` (default order: `ReadOnlyAccess`, `SecurityAudit`, `ViewOnlyAccess`, `AWSReadOnlyAccess`; never `AdministratorAccess`), or pass `--role-preference` with the permission set you do have. Run with `--preflight` to see what is reachable.
 
 ## An account is missing from the plan
 

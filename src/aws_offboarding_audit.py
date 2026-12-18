@@ -81,6 +81,9 @@ HIGH_SIGNAL_PREFIXES = (
 )
 DESTRUCTIVE_HINTS = ("Delete", "Terminate", "Remove", "Revoke", "Detach", "Disable")
 DEFAULT_REQUEST_PARAMS_LIMIT = 32768
+# Read-only permission sets only. AdministratorAccess is never tried by default; it is
+# reachable only through --allow-fallback-role (or by naming it in --role-preference).
+DEFAULT_ROLE_PREFERENCE = ["ReadOnlyAccess", "SecurityAudit", "ViewOnlyAccess", "AWSReadOnlyAccess"]
 COLLECTOR_SCHEMA_VERSION = 2
 ACCESS_ERRORS = {
     "AccessDenied", "AccessDeniedException", "UnrecognizedClientException",
@@ -834,12 +837,12 @@ def build_parser(defaults: dict | None = None) -> argparse.ArgumentParser:
     parser.add_argument("--loose", action="store_true",
                         help="Also match the identifier anywhere in the event body. More false positives.")
     parser.add_argument("--role-preference", nargs="*",
-                        default=["ReadOnlyAccess", "SecurityAudit", "ViewOnlyAccess",
-                                 "AWSReadOnlyAccess", "AdministratorAccess"],
+                        default=list(DEFAULT_ROLE_PREFERENCE),
                         help="Preferred permission sets, in order.")
     parser.add_argument("--allow-fallback-role", action="store_true",
                         help="When none of --role-preference is available in an account, use its "
                              "first other permission set (alphabetical, may be AdministratorAccess). "
+                             "This is the only way admin is used unless you name it in --role-preference. "
                              "Default: skip the account and report it as uncovered.")
     parser.add_argument("--accounts", nargs="*", help="Restrict to these account IDs.")
     parser.add_argument("--account-concurrency", type=int, default=4)
