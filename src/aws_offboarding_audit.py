@@ -12,9 +12,9 @@ management-account role chaining is required.
 Quick start
 -----------
     pip install boto3
-    aws sso login --sso-session mycompany
+    aws sso login --sso-session my-sso-session
     python3 aws_offboarding_audit.py \
-        --sso-session mycompany \
+        --sso-session my-sso-session \
         --user leaver@example.com \
         --days 30 \
         --all-regions

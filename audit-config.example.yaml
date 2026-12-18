@@ -1,6 +1,6 @@
 collector:
   user: leaver@example.com
-  sso_session: company
+  sso_session: my-sso-session
   days: 30
   all_regions: true
   include_reads: false
