@@ -37,6 +37,14 @@ DEFAULT_MODEL = "claude-sonnet-5"
 
 ACCOUNT_RE = re.compile(r"\b\d{12}\b")
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_H = r"[0-9A-Fa-f]{1,4}"
+# IPv6 in full or compressed (`::`) form. A bare run of hex groups such as a
+# clock time (10:30:00) has neither, so it is left alone.
+IPV6_RE = re.compile(
+    rf"(?<![\w:])(?:(?:{_H}:){{7}}{_H}"
+    rf"|(?:{_H}:){{1,7}}:(?:{_H}(?::{_H}){{0,6}})?"
+    rf"|::(?:{_H}(?::{_H}){{0,6}})?)(?![\w:])"
+)
 
 SYSTEM_PROMPT = """You are a cloud security analyst reviewing the AWS activity of an engineer who \
 is leaving an organisation. You are producing an investigation brief for the IT and security team \
@@ -182,7 +190,7 @@ def _redact(text: str, salt: str) -> str:
     def h(match):
         digest = hashlib.sha256((salt + match.group(0)).encode()).hexdigest()[:8]
         return f"<redacted-{digest}>"
-    return IP_RE.sub(h, ACCOUNT_RE.sub(h, text))
+    return IPV6_RE.sub(h, IP_RE.sub(h, ACCOUNT_RE.sub(h, text)))
 
 
 def build_digest(rows, sequences, ctx, max_groups: int = 55) -> dict:

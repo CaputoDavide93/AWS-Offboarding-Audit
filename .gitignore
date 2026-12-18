@@ -22,6 +22,7 @@ test_report.html
 test_report.md
 example_report.md
 aws_offboarding_audit.csv
+aws_offboarding_state.json
 aws_offboarding_audit.json
 aws_offboarding_audit.txt
 aws_offboarding_audit.manifest.json

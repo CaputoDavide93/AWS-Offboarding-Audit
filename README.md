@@ -57,7 +57,7 @@ python3 -m venv .venv
 ```bash
 mkdir -p working
 python3 tests/fixtures/gen_sample.py
-.venv/bin/python src/aws_audit_report.py sample.json \
+.venv/bin/python src/aws_offboarding_dashboard.py --input sample.json \
   --user leaver@example.com --notice-date 2026-07-24 --last-day 2026-08-15 \
   --org-accounts 111122223333 444455556666 777788889999 222233334444 \
   --out working/demo --open
@@ -160,9 +160,8 @@ inputs to the report, passed with `--state`, `--baseline` and `--analyze`.
 
 | Environment | Status |
 |---|---|
-| Python 3.11 on Linux (GitHub Actions) | Tests, lint, secret scan and diagram check run on every push |
+| Python 3.10 and 3.12 on Linux (GitHub Actions) | `make check` runs on every push: secret scan, lint, tests, diagram and icon checks |
 | Python 3.14 on macOS | Tests and `make screenshots` run locally |
-| Python 3.10 | Supported by the code; not run in CI |
 | Windows | Untested |
 | Real AWS organisation, Event History | Unverified by the automated tests |
 | CloudTrail Lake | Unverified by the automated tests; `--dry-run` shows the SQL first |

@@ -5,7 +5,7 @@ PYTHON := .venv/bin/python
 
 venv: ## Virtual environment with the runtime dependencies and ruff
 	python3 -m venv .venv
-	$(PYTHON) -m pip install -q -r requirements.txt ruff
+	$(PYTHON) -m pip install -q -r requirements.txt ruff pillow
 
 lint: ## ruff
 	$(PYTHON) -m ruff check .
@@ -20,8 +20,8 @@ diagram: ## Redraw docs/assets/*.svg
 	python3 tools/gen_diagram.py
 
 check: scan lint test ## Everything CI checks
-	python3 tools/gen_diagram.py --check
-	sh tools/brand/check-icon.sh
+	$(PYTHON) tools/gen_diagram.py --check
+	PYTHON=$(PYTHON) sh tools/brand/check-icon.sh
 
 screenshots: ## Retake docs/assets/screenshots/ from the synthetic sample (not CI)
 	test -x .venv-screenshots/bin/python || ( \
