@@ -27,14 +27,14 @@ This installs `boto3` and `PyYAML` into a local virtual environment.
 ```bash
 mkdir -p working
 python3 tests/fixtures/gen_sample.py
-.venv/bin/python src/aws_audit_report.py sample.json \
+.venv/bin/python src/aws_offboarding_dashboard.py --input sample.json \
   --user leaver@example.com \
   --notice-date 2026-07-24 --last-day 2026-08-15 \
   --org-accounts 111122223333 444455556666 777788889999 222233334444 \
   --out working/demo --open
 ```
 
-`gen_sample.py` writes 260 invented CloudTrail events for the user `leaver@example.com`. The report script writes `working/demo.html`, a Markdown copy and a JSON summary, and `--open` shows the HTML in your browser. Git ignores the `working/` folder. Without `--no-enrich` the report downloads the pinned TrailDiscover catalogue from GitHub; add `--no-enrich` to stay offline.
+`gen_sample.py` writes 260 invented CloudTrail events for the user `leaver@example.com`. The dashboard script writes `working/demo.html`, a Markdown copy and a JSON summary, and `--open` shows the HTML in your browser. Git ignores the `working/` folder. Without `--no-enrich` the report downloads the pinned TrailDiscover catalogue from GitHub; add `--no-enrich` to stay offline.
 
 <img src="assets/screenshots/report-summary-light.png" width="100%" alt="The Summary page of the report for the synthetic user: review window, accounts, events matched and a 10 out of 10 review priority with the reasons behind it.">
 
@@ -85,4 +85,4 @@ CloudTrail records that something changed, not that it is still there. See [How-
 
 ## What was tested
 
-Steps 1 and 2 are exercised by the test suite and by `make screenshots`, on Python 3.11 (CI, Linux) and Python 3.14 (macOS). Steps 3 to 5 need a real AWS organisation and were not run as part of this documentation pass. Report what you find in an [issue](../CONTRIBUTING.md#reporting-an-environment-we-have-not-tested).
+Steps 1 and 2 are exercised by the test suite and by `make screenshots`, on Python 3.10 and 3.12 (CI, Linux) and Python 3.14 (macOS). Steps 3 to 5 need a real AWS organisation and were not run as part of this documentation pass. Report what you find in an [issue](../CONTRIBUTING.md#reporting-an-environment-we-have-not-tested).

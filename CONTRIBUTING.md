@@ -4,7 +4,7 @@ Issues and pull requests are welcome.
 
 ## Reporting an environment we have not tested
 
-The tool is tested on synthetic data only: Python 3.11 on Linux in CI and Python 3.14 on macOS locally. Runs against a real AWS organisation are not covered by the test suite. If you run it against yours, an issue saying what worked and what did not is useful, including when everything worked.
+The tool is tested on synthetic data only: Python 3.10 and 3.12 on Linux in CI and Python 3.14 on macOS locally. Runs against a real AWS organisation are not covered by the test suite. If you run it against yours, an issue saying what worked and what did not is useful, including when everything worked.
 
 ### What to attach
 

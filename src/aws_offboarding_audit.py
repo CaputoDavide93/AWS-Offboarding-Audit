@@ -49,6 +49,8 @@ import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from audit_files import open_private
+
 try:
     import boto3
     from botocore.config import Config
@@ -166,12 +168,22 @@ def load_sso_token(session_name: str | None, start_url: str | None,
     return blob["accessToken"], region
 
 
-def discover_accounts(token: str, sso_region: str, role_pref: list[str]) -> list[dict]:
-    """List every account/role pair the token can reach."""
+def discover_accounts(token: str, sso_region: str, role_pref: list[str],
+                      failures: list[dict] | None = None,
+                      allow_fallback_role: bool = False) -> list[dict]:
+    """List every account/role pair the token can reach.
+
+    An account whose roles cannot be listed, or that offers none of the
+    preferred roles, is left out of the result and appended to ``failures`` so
+    the caller can report it as uncovered. A role outside the preference list is
+    used only when ``allow_fallback_role`` is set.
+    """
     sso = boto3.client("sso", region_name=sso_region)
     accounts = []
     for page in sso.get_paginator("list_accounts").paginate(accessToken=token):
         accounts.extend(page["accountList"])
+    if failures is None:
+        failures = []
 
     resolved = []
     for acct in accounts:
@@ -182,11 +194,27 @@ def discover_accounts(token: str, sso_region: str, role_pref: list[str]) -> list
             ):
                 roles.extend(r["roleName"] for r in page["roleList"])
         except ClientError as exc:
-            log(f"  ! {acct['accountId']} role list failed: {exc.response['Error']['Code']}")
+            code = exc.response["Error"]["Code"]
+            log(f"  ! {acct['accountId']} role list failed: {code}")
+            failures.append(_discovery_failure(acct, "role_discovery", code,
+                                               "The roles for this account could not be listed."))
             continue
         if not roles:
+            failures.append(_discovery_failure(acct, "role_discovery", "NoRoles",
+                                               "No permission set is assigned in this account."))
             continue
-        chosen = next((p for p in role_pref if p in roles), None) or sorted(roles)[0]
+        chosen = next((p for p in role_pref if p in roles), None)
+        if not chosen and allow_fallback_role:
+            chosen = sorted(roles)[0]
+            log(f"  ! {acct['accountId']}: none of {role_pref} available, using {chosen} "
+                "(--allow-fallback-role)")
+        if not chosen:
+            log(f"  ! {acct['accountId']}: no preferred role available, account skipped")
+            failures.append(_discovery_failure(
+                acct, "role_selection", "NoPreferredRole",
+                "None of the preferred roles is available; pass --allow-fallback-role to use "
+                "another permission set."))
+            continue
         resolved.append(
             {
                 "accountId": acct["accountId"],
@@ -195,6 +223,16 @@ def discover_accounts(token: str, sso_region: str, role_pref: list[str]) -> list
             }
         )
     return resolved
+
+
+def _discovery_failure(acct: dict, phase: str, code: str, message: str) -> dict:
+    return {
+        "account_id": acct["accountId"],
+        "account_name": acct.get("accountName", acct["accountId"]),
+        "phase": phase,
+        "error_code": code,
+        "error_message": message,
+    }
 
 
 def credentials_for(token: str, sso_region: str, account_id: str, role: str) -> dict:
@@ -278,10 +316,9 @@ def regions_for(creds: dict, all_regions: bool, explicit: list[str] | None) -> l
     if not all_regions:
         return ["us-east-1", "eu-west-1", "eu-west-2"]
     ec2 = boto3.client("ec2", region_name="us-east-1", config=BOTO_CFG, **creds)
-    try:
-        regions = [r["RegionName"] for r in ec2.describe_regions()["Regions"]]
-    except (ClientError, BotoCoreError):
-        regions = ["us-east-1", "eu-west-1", "eu-west-2"]
+    # No silent fallback: an all-regions request that cannot list the regions
+    # must fail, not quietly turn into a three-region sweep.
+    regions = [r["RegionName"] for r in ec2.describe_regions()["Regions"]]
     return sorted(set(regions) | {"us-east-1"})
 
 
@@ -405,7 +442,18 @@ def sweep_account(token: str, sso_region: str, account: dict, start: datetime, e
         )
         return {"rows": [], "units": [result["unit"]]}
 
-    regions = regions_for(creds, args.all_regions, args.regions)
+    try:
+        regions = regions_for(creds, args.all_regions, args.regions)
+    except (ClientError, BotoCoreError) as exc:
+        code = (exc.response["Error"]["Code"] if isinstance(exc, ClientError)
+                else type(exc).__name__)
+        log(f"  ! {account['accountName']}: cannot list regions ({code}); account not swept")
+        result = _unit_result(
+            account, "*", "denied" if code in ACCESS_ERRORS else "failed",
+            phase="region_discovery", error_code=code, error_message=str(exc)[:240],
+            retryable=True, pages_scanned=0, events_scanned=0,
+        )
+        return {"rows": [], "units": [result["unit"]]}
     found: list[dict] = []
     units: list[dict] = []
     with cf.ThreadPoolExecutor(max_workers=args.region_concurrency) as pool:
@@ -457,17 +505,18 @@ OUTPUT_FIELDS = [
 
 def _write_json(path: str, value) -> None:
     temp_path = f"{path}.tmp"
-    with open(temp_path, "w", encoding="utf-8") as fh:
+    with open_private(temp_path) as fh:
         json.dump(value, fh, indent=2, sort_keys=True)
     os.replace(temp_path, path)
 
 
 class CheckpointStore:
-    def __init__(self, path: str, input_hash: str, resume: bool):
+    def __init__(self, path: str, input_hash: str, resume: bool, window: dict | None = None):
         self.path = path
         self.input_hash = input_hash
         self.lock = threading.Lock()
-        self.data = {"schema_version": 1, "input_hash": input_hash, "units": {}}
+        self.data = {"schema_version": 1, "input_hash": input_hash, "window": window,
+                     "units": {}}
         if resume and os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 saved = json.load(fh)
@@ -493,6 +542,18 @@ class CheckpointStore:
         with self.lock:
             self.data["units"][self.key(unit["account_id"], unit["region"])] = result
             _write_json(self.path, self.data)
+
+
+def saved_window(path: str) -> dict | None:
+    """The collection window recorded in an existing checkpoint, if any."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            window = json.load(fh).get("window")
+    except (OSError, ValueError):
+        return None
+    if isinstance(window, dict) and window.get("start") and window.get("end"):
+        return window
+    return None
 
 
 def build_preflight(args, accounts: list[dict], start: datetime, end: datetime,
@@ -529,7 +590,10 @@ def create_archive(paths: list[str], archive_path: str, recipient: str | None = 
     tar_path = archive_path[:-4] if recipient and archive_path.endswith(".age") else archive_path
     if not tar_path.endswith(".tar.gz"):
         tar_path += ".tar.gz"
-    with tarfile.open(tar_path, "w:gz") as archive:
+    fd = os.open(tar_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if hasattr(os, "fchmod"):
+        os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as archive:
         for artifact in paths:
             archive.add(artifact, arcname=os.path.basename(artifact))
     if not recipient:
@@ -554,6 +618,7 @@ def create_archive(paths: list[str], archive_path: str, recipient: str | None = 
         raise
     else:
         os.remove(tar_path)
+        os.chmod(encrypted_path, 0o600)
     return encrypted_path
 
 
@@ -571,6 +636,7 @@ def build_run_contract(args, start: datetime, end: datetime, needles: list[str])
         "role_preference": list(args.role_preference),
         "request_params_limit": args.request_params_limit,
         "event_scope": "management",
+        **({"allow_fallback_role": True} if getattr(args, "allow_fallback_role", False) else {}),
     }
 
 
@@ -640,16 +706,23 @@ def build_machine_summary(rows: list[dict], manifest: dict) -> dict:
     }
 
 
+def csv_safe(value):
+    """Neutralise spreadsheet formulas: a text cell must not start with = + - @ tab or CR."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def write_outputs(rows: list[dict], out_prefix: str) -> tuple[str, str]:
     rows.sort(key=lambda r: r["time_utc"])
     csv_path = f"{out_prefix}.csv"
     json_path = f"{out_prefix}.json"
     extra_fields = sorted({key for row in rows for key in row} - set(OUTPUT_FIELDS))
     fields = OUTPUT_FIELDS + extra_fields
-    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+    with open_private(csv_path, newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows({k: csv_safe(v) for k, v in row.items()} for row in rows)
     _write_json(json_path, rows)
     return csv_path, json_path
 
@@ -764,6 +837,10 @@ def build_parser(defaults: dict | None = None) -> argparse.ArgumentParser:
                         default=["ReadOnlyAccess", "SecurityAudit", "ViewOnlyAccess",
                                  "AWSReadOnlyAccess", "AdministratorAccess"],
                         help="Preferred permission sets, in order.")
+    parser.add_argument("--allow-fallback-role", action="store_true",
+                        help="When none of --role-preference is available in an account, use its "
+                             "first other permission set (alphabetical, may be AdministratorAccess). "
+                             "Default: skip the account and report it as uncovered.")
     parser.add_argument("--accounts", nargs="*", help="Restrict to these account IDs.")
     parser.add_argument("--account-concurrency", type=int, default=4)
     parser.add_argument("--region-concurrency", type=int, default=3)
@@ -849,6 +926,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             end = datetime.now(timezone.utc)
             start = end - timedelta(days=args.days)
+            # A rolling window moves on every run, which would change the
+            # contract hash and make a run reject its own checkpoint. On resume,
+            # reuse the window the checkpoint recorded.
+            previous = saved_window(args.checkpoint or f"{args.out}.checkpoint.json")
+            if args.resume and previous:
+                start, end = _parse_timestamp(previous["start"]), _parse_timestamp(previous["end"])
+                log(f"Resuming with the checkpoint's window {start.isoformat()} to {end.isoformat()}.")
     except ValueError:
         parser.error("--start and --end must be valid ISO 8601 timestamps")
     needles = [args.user] + args.also
@@ -857,11 +941,24 @@ def main(argv: list[str] | None = None) -> int:
     token, sso_region = load_sso_token(args.sso_session, args.start_url)
 
     log("Discovering accounts...")
-    discovered_accounts = discover_accounts(token, sso_region, args.role_preference)
+    discovery_failures: list[dict] = []
+    discovered_accounts = discover_accounts(
+        token, sso_region, args.role_preference, discovery_failures,
+        allow_fallback_role=args.allow_fallback_role,
+    )
     accounts = discovered_accounts
     if args.accounts:
         wanted = set(args.accounts)
         accounts = [account for account in accounts if account["accountId"] in wanted]
+        discovery_failures = [f for f in discovery_failures if f["account_id"] in wanted]
+        known = ({a["accountId"] for a in discovered_accounts}
+                 | {f["account_id"] for f in discovery_failures})
+        for missing in sorted(wanted - known):
+            discovery_failures.append({
+                "account_id": missing, "account_name": missing, "phase": "account_discovery",
+                "error_code": "NotReachable",
+                "error_message": "Requested account is not reachable with this SSO token.",
+            })
     if not accounts:
         sys.exit("No reachable accounts found.")
 
@@ -870,6 +967,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.preflight:
         preflight = build_preflight(args, accounts, start, end, run_contract)
         preflight["accounts_discovered"] = len(discovered_accounts)
+        preflight["uncovered_accounts"] = discovery_failures
+        if discovery_failures:
+            preflight["warnings"].append(
+                f"{len(discovery_failures)} account(s) cannot be collected: "
+                + ", ".join(sorted(f["account_id"] for f in discovery_failures)) + ".")
         preflight_path = f"{args.out}.preflight.json"
         _write_json(preflight_path, preflight)
         print(json.dumps(preflight, indent=2))
@@ -878,7 +980,10 @@ def main(argv: list[str] | None = None) -> int:
 
     checkpoint_path = args.checkpoint or f"{args.out}.checkpoint.json"
     try:
-        checkpoint = CheckpointStore(checkpoint_path, input_hash, args.resume)
+        checkpoint = CheckpointStore(
+            checkpoint_path, input_hash, args.resume,
+            {"start": start.isoformat(), "end": end.isoformat()},
+        )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         parser.error(str(exc))
 
@@ -911,16 +1016,32 @@ def main(argv: list[str] | None = None) -> int:
             rows.extend(result["rows"])
             units.extend(result["units"])
 
+    for failure in discovery_failures:
+        units.append(_unit_result(
+            {"accountId": failure["account_id"], "accountName": failure["account_name"]},
+            "*", "failed", phase=failure["phase"], error_code=failure["error_code"],
+            error_message=failure["error_message"], retryable=False,
+            pages_scanned=0, events_scanned=0,
+        )["unit"])
+
     report = summarise(rows, args.user, start, end)
     manifest = build_manifest(args, start, end, discovered_accounts, rows, units, run_contract)
     manifest["accounts_selected"] = len(accounts)
+    manifest["uncovered_accounts"] = sorted({f["account_id"] for f in discovery_failures})
+    if discovery_failures:
+        manifest["limitations"].append(
+            f"{len(manifest['uncovered_accounts'])} account(s) were not collected at all "
+            "(role discovery or selection failed, or a requested account was not reachable): "
+            + ", ".join(manifest["uncovered_accounts"]) + ".")
+        log(f"\n! COVERAGE PARTIAL: {len(manifest['uncovered_accounts'])} account(s) not collected: "
+            + ", ".join(manifest["uncovered_accounts"]))
     manifest["checkpoint"] = checkpoint_path
     summary = build_machine_summary(rows, manifest)
     csv_path, json_path = write_outputs(rows, args.out)
     txt_path = f"{args.out}.txt"
     manifest_path = f"{args.out}.manifest.json"
     summary_path = f"{args.out}.summary.json"
-    with open(txt_path, "w", encoding="utf-8") as fh:
+    with open_private(txt_path) as fh:
         fh.write(report + "\n")
     _write_json(manifest_path, manifest)
     _write_json(summary_path, summary)
