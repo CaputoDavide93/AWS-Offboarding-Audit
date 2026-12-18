@@ -64,8 +64,8 @@ want the raw event JSON, or need `--archive`/`--encrypt-recipient`.
 | `--all-regions` | flag | off | Sweep every enabled region |
 | `--include-reads` | flag | off | Include read-only events |
 | `--loose` | flag | off | Loose identity matching |
-| `--role-preference` | str list | — | SSO role names to try, in order |
-| `--allow-fallback-role` | flag | off | Use another permission set (alphabetical, possibly `AdministratorAccess`) when none of `--role-preference` exists. Without it the account is skipped and listed as uncovered |
+| `--role-preference` | str list | `ReadOnlyAccess`, `SecurityAudit`, `ViewOnlyAccess`, `AWSReadOnlyAccess` | SSO role names to try, in order. The default has no admin role |
+| `--allow-fallback-role` | flag | off | The only opt-in to admin: use another permission set (alphabetical, possibly `AdministratorAccess`) when none of `--role-preference` exists. Without it the account is skipped and listed as uncovered |
 | `--accounts` | str list | — | Restrict to these account IDs |
 | `--account-concurrency` | int | 4 | Parallel accounts swept at once |
 | `--region-concurrency` | int | 3 | Parallel regions swept per account |

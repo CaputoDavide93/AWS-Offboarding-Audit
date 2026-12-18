@@ -151,6 +151,19 @@ class DiscoveryTests(unittest.TestCase):
                 "t", "eu-west-1", ["SecurityAudit"], [], allow_fallback_role=True)
             self.assertEqual(len(found), 2)
 
+    def test_default_role_preference_has_no_admin_and_admin_needs_opt_in(self):
+        defaults = collector.build_parser().parse_args(["--user", "leaver@example.com"]).role_preference
+        self.assertEqual(defaults, collector.DEFAULT_ROLE_PREFERENCE)
+        self.assertFalse([r for r in defaults if "admin" in r.lower()])
+        sso = self.sso({"111111111111": ["AdministratorAccess"]})
+        with patch.object(collector.boto3, "client", return_value=sso):
+            failures: list = []
+            self.assertEqual(collector.discover_accounts("t", "eu-west-1", defaults, failures), [])
+            self.assertEqual(failures[0]["error_code"], "NoPreferredRole")
+            found = collector.discover_accounts(
+                "t", "eu-west-1", defaults, [], allow_fallback_role=True)
+            self.assertEqual(found[0]["roleName"], "AdministratorAccess")
+
     def test_role_listing_failure_is_reported(self):
         err = ClientError({"Error": {"Code": "AccessDenied", "Message": "no"}}, "ListAccountRoles")
         sso = self.sso({"111111111111": err})

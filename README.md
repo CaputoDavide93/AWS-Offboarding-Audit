@@ -240,6 +240,7 @@ AWS-Offboarding-Audit/
 ├── .github/workflows/          # 🤖 CI: secret scan, ruff, tests, diagram check, Gitleaks
 ├── audit-config.example.yaml   # ⚙️ copy to audit-config.yaml
 ├── llms.txt                    # 🔎 one-page summary for AI search
+├── CHANGELOG.md                # 📝 release notes
 ├── CONTRIBUTING.md             # 🤝 how to contribute
 ├── SECURITY.md                 # 🔐 security policy
 ├── LICENSE                     # 📄 license
