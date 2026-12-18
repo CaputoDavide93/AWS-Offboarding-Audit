@@ -10,7 +10,7 @@ Task-oriented recipes. Each assumes you've already done the
 
    ```ini
    [sso-session my-session]
-   sso_start_url = https://your-org.awsapps.com/start
+   sso_start_url = https://example.awsapps.com/start
    sso_region = eu-west-1
    sso_registration_scopes = sso:account:access
    ```

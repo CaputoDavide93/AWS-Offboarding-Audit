@@ -82,7 +82,7 @@ when they change per person.
 ```yaml
 collector:
   user: leaver@example.com
-  sso_session: company
+  sso_session: my-sso-session
   days: 30
   all_regions: true
   include_reads: false
@@ -104,7 +104,7 @@ report:
 Run the review:
 
 ```bash
-aws sso login --sso-session company
+aws sso login --sso-session my-sso-session
 
 .venv/bin/python src/aws_offboarding_dashboard.py \
   --config audit-config.yaml \
@@ -123,7 +123,7 @@ After collection, attach a current-state snapshot and rebuild the report:
 
 ```bash
 .venv/bin/python src/aws_current_state.py aws_offboarding_audit.json \
-  --sso-session company \
+  --sso-session my-sso-session \
   --out aws_offboarding.state.json
 
 .venv/bin/python src/aws_offboarding_dashboard.py \

@@ -289,7 +289,7 @@ class CollectorTests(unittest.TestCase):
             config_path = Path(temp_dir, "config")
             config_path.write_text(
                 "[sso-session work]\n"
-                "sso_start_url = https://work.awsapps.com/start\n"
+                "sso_start_url = https://example.awsapps.com/start\n"
                 "sso_region = eu-west-2\n",
                 encoding="utf-8",
             )
@@ -302,7 +302,7 @@ class CollectorTests(unittest.TestCase):
                 json.dumps({
                     "accessToken": "wrong-token",
                     "expiresAt": "2099-02-01T00:00:00Z",
-                    "startUrl": "https://other.awsapps.com/start",
+                    "startUrl": "https://other-example.awsapps.com/start",
                 }),
                 encoding="utf-8",
             )
