@@ -68,6 +68,8 @@ def build_parser(defaults: dict | None = None) -> argparse.ArgumentParser:
     parser.add_argument("--end")
     parser.add_argument("--regions", nargs="*")
     parser.add_argument("--all-regions", action="store_true")
+    parser.add_argument("--allow-fallback-role", action="store_true",
+                        help="Collector: use a non-preferred permission set when none is available.")
     parser.add_argument("--include-reads", action="store_true")
     parser.add_argument("--loose", action="store_true")
     parser.add_argument("--accounts", nargs="*")
@@ -128,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
         add_value(collector_args, "--request-params-limit", args.request_params_limit)
         if args.all_regions:
             collector_args.append("--all-regions")
+        if args.allow_fallback_role:
+            collector_args.append("--allow-fallback-role")
         if args.include_reads:
             collector_args.append("--include-reads")
         if args.loose:

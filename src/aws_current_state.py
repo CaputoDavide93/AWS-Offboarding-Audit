@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
+from audit_files import open_private
 from audit_intel import normalize_target
 from aws_offboarding_audit import credentials_for, discover_accounts, load_sso_token
 
@@ -108,8 +109,11 @@ def reconcile_event(row: dict, clients: dict[tuple[str, str], object]) -> dict:
             )
             open_rules = sum(
                 1 for group in groups for permission in group.get("IpPermissions", [])
-                for ip_range in permission.get("IpRanges", [])
-                if ip_range.get("CidrIp") == "0.0.0.0/0"
+                for ip_range in (
+                    [r.get("CidrIp") for r in permission.get("IpRanges", [])]
+                    + [r.get("CidrIpv6") for r in permission.get("Ipv6Ranges", [])]
+                )
+                if ip_range in ("0.0.0.0/0", "::/0")
             )
             return state_result(
                 "active" if open_rules else "removed",
@@ -160,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     selector.add_argument("--start-url")
     parser.add_argument("--role-preference", nargs="*",
                         default=["SecurityAudit", "ReadOnlyAccess", "ViewOnlyAccess"])
+    parser.add_argument("--allow-fallback-role", action="store_true",
+                        help="Use another permission set when none of --role-preference exists.")
     parser.add_argument("--out", default="aws_offboarding_state.json")
     args = parser.parse_args(argv)
 
@@ -174,7 +180,9 @@ def main(argv: list[str] | None = None) -> int:
     token, sso_region = load_sso_token(args.sso_session, args.start_url)
     accounts = {
         account["accountId"]: account
-        for account in discover_accounts(token, sso_region, args.role_preference)
+        for account in discover_accounts(
+            token, sso_region, args.role_preference,
+            allow_fallback_role=args.allow_fallback_role)
     }
     checked_at = datetime.now(timezone.utc).isoformat()
     output = {"schema_version": 1, "checked_at": checked_at,
@@ -211,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             if result["status"] == "unknown":
                 output["coverage"]["unknown"] += 1
 
-    with open(args.out, "w", encoding="utf-8") as fh:
+    with open_private(args.out) as fh:
         json.dump(output, fh, indent=2, sort_keys=True)
     print(f"Wrote {args.out} with {output['coverage']['checked']} state checks.")
     return 0

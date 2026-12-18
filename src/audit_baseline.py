@@ -8,6 +8,7 @@ import json
 from collections import Counter
 from statistics import mean, pstdev
 
+from audit_files import open_private
 from aws_audit_report import load_rows
 
 
@@ -43,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="aws_offboarding.baseline.json")
     args = parser.parse_args(argv)
     baseline = build_baseline(args.inputs, args.label)
-    with open(args.out, "w", encoding="utf-8") as fh:
+    with open_private(args.out) as fh:
         json.dump(baseline, fh, indent=2, sort_keys=True)
     print(f"Wrote {args.out} from {baseline['sample_size']} input file(s).")
     return 0

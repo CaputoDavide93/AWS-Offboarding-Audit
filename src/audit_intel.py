@@ -727,6 +727,17 @@ def normalize_target(row: dict) -> dict:
     return {"target_type": "unknown", "target_id": "", "target_key": ""}
 
 
+def _without_deny(obj):
+    """Drop every statement whose Effect is Deny: a Deny restricts, it never grants."""
+    if isinstance(obj, dict):
+        if str(obj.get("Effect", obj.get("effect", ""))).strip().lower() == "deny":
+            return None
+        return {k: _without_deny(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_without_deny(item) for item in obj if _without_deny(item) is not None]
+    return obj
+
+
 def detect_content(row, org_accounts: set[str]) -> list[dict]:
     """
     Inspect the request parameters for the things that actually distinguish a
@@ -750,8 +761,11 @@ def detect_content(row, org_accounts: set[str]) -> list[dict]:
             "A policy that appears to be about one S3 bucket can in fact confer administrator "
             "rights. Read the full policy document — do not judge it by the resource it names.")
 
+    granting = _without_deny(parsed)
+    granting_raw = json.dumps(granting)
+
     # --- Wildcard action
-    for act in _walk(parsed, lambda k: k.lower() in ("action", "notaction")):
+    for act in _walk(granting, lambda k: k.lower() in ("action", "notaction")):
         vals = act if isinstance(act, list) else [act]
         if any(isinstance(v, str) and v.strip() in ("*", "*:*") for v in vals):
             add(H, "Policy grants all actions",
@@ -777,14 +791,14 @@ def detect_content(row, org_accounts: set[str]) -> list[dict]:
 
     # --- Public principals
     public = False
-    for pr in _walk(parsed, lambda k: k.lower() == "principal"):
+    for pr in _walk(granting, lambda k: k.lower() == "principal"):
         vals = [pr] if isinstance(pr, str) else (
             list(pr.values()) if isinstance(pr, dict) else pr if isinstance(pr, list) else [])
         for v in vals:
             for item in (v if isinstance(v, list) else [v]):
                 if isinstance(item, str) and item.strip() in ("*", "arn:aws:iam::*:root"):
                     public = True
-    if public or "AllUsers" in raw or "AuthenticatedUsers" in raw:
+    if public or "AllUsers" in granting_raw or "AuthenticatedUsers" in granting_raw:
         add(C, "Grants access to any principal",
             "The policy names a wildcard or all-users principal, which makes the resource "
             "accessible to anyone on the internet or to any authenticated AWS account.")
@@ -966,12 +980,16 @@ def _compatible_target(first: dict, second: dict) -> tuple[bool, str, str]:
 
 def detect_sequences(rows, max_hours: int = 24) -> list[dict]:
     names = {r["event_name"] for r in rows}
+    # A request that was refused changed nothing, so it cannot be a step in a
+    # sequence of changes that were made.
+    done = [r for r in rows if not r.get("error_code")]
+    done_names = {r["event_name"] for r in done}
     found = []
     for required, title, body in SEQUENCES:
-        if not all(name in names for name in required):
+        if not all(name in done_names for name in required):
             continue
         first_events = sorted(
-            (row for row in rows if row["event_name"] == required[0]),
+            (row for row in done if row["event_name"] == required[0]),
             key=lambda row: row["_ts"],
         )
         for first in first_events:
@@ -980,7 +998,7 @@ def detect_sequences(rows, max_hours: int = 24) -> list[dict]:
             target_key = str(first.get("target_key") or "")
             for event_name in required[1:]:
                 candidates = [
-                    row for row in rows
+                    row for row in done
                     if row["event_name"] == event_name
                     and row.get("account_id") == first.get("account_id")
                     and _principal_key(row) == _principal_key(first)
