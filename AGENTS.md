@@ -7,6 +7,7 @@ AWS-Offboarding-Audit collects what one departing engineer did across every AWS 
 ```bash
 make venv     # .venv with boto3, PyYAML and ruff
 make check    # what CI runs: secret scan, ruff, unittest, diagram and icon freshness
+make demo     # synthetic report into working/demo.html (no AWS access)
 make diagram  # redraw docs/assets/*.svg after editing tools/gen_diagram.py
 .venv/bin/python src/aws_offboarding_dashboard.py --config audit-config.yaml --preflight   # plan only, queries nothing
 python3 tests/fixtures/gen_sample.py   # writes a synthetic sample.json (gitignored) for demos and tests

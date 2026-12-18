@@ -6,7 +6,7 @@ Install the tool, try it on synthetic data, then point it at your own AWS organi
 
 | You need | Why |
 |---|---|
-| Python 3.10 or newer | Runs every script |
+| Python 3.12 or newer | Runs every script |
 | An IAM Identity Center (AWS SSO) sign-in with a permission set such as `SecurityAudit` or `ReadOnlyAccess` in each account to review | The collector signs in to each account with short-lived credentials and only reads |
 | An `sso-session` block in `~/.aws/config` | See [How-to: configure AWS SSO access](howto-guide.md#configure-aws-sso-access) |
 | The AWS CLI | Only for `aws sso login` |
@@ -85,4 +85,4 @@ CloudTrail records that something changed, not that it is still there. See [How-
 
 ## What was tested
 
-Steps 1 and 2 are exercised by the test suite and by `make screenshots`, on Python 3.10 and 3.12 (CI, Linux) and Python 3.14 (macOS). Steps 3 to 5 need a real AWS organisation and were not run as part of this documentation pass. Report what you find in an [issue](../CONTRIBUTING.md#reporting-an-environment-we-have-not-tested).
+Steps 1 and 2 are exercised by the test suite and by `make screenshots`, on Python 3.12 and 3.14 (CI, Linux) and Python 3.14 (macOS). Steps 3 to 5 need a real AWS organisation and were not run as part of this documentation pass. Report what you find in an [issue](../CONTRIBUTING.md#reporting-an-environment-we-have-not-tested).

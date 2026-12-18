@@ -42,7 +42,7 @@ Only as a checklist. The report includes a readiness checklist, and the [offboar
 
 ## Which operating systems does it run on?
 
-Anything that runs Python 3.10 or newer. The test suite runs in CI on Linux with Python 3.10 and 3.12 and was run on macOS with Python 3.14. Windows is untested.
+Anything that runs Python 3.12 or newer. The test suite runs in CI on Linux with Python 3.12 and 3.14 and was run on macOS with Python 3.14. Windows is untested.
 
 ## How do I report a problem or an untested environment?
 

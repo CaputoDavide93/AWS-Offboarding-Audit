@@ -139,8 +139,8 @@ class DiscoveryTests(unittest.TestCase):
         sso.get_paginator.side_effect = paginator
         return sso
 
-    def test_admin_fallback_needs_the_flag(self):
-        sso = self.sso({"111111111111": ["AdministratorAccess"], "222222222222": ["SecurityAudit"]})
+    def test_fallback_needs_the_flag(self):
+        sso = self.sso({"111111111111": ["Billing"], "222222222222": ["SecurityAudit"]})
         with patch.object(collector.boto3, "client", return_value=sso):
             failures: list = []
             found = collector.discover_accounts("t", "eu-west-1", ["SecurityAudit"], failures)
@@ -149,7 +149,22 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(failures[0]["error_code"], "NoPreferredRole")
             found = collector.discover_accounts(
                 "t", "eu-west-1", ["SecurityAudit"], [], allow_fallback_role=True)
-            self.assertEqual(len(found), 2)
+            self.assertEqual({a["accountId"]: a["roleName"] for a in found},
+                             {"111111111111": "Billing", "222222222222": "SecurityAudit"})
+
+    def test_fallback_skips_admin_even_when_it_sorts_first(self):
+        roles = ["AdministratorAccess", "AdministratorAccess-Amplify", "PowerUserAccess", "Billing", "ViewOnly"]
+        self.assertEqual(collector.fallback_role(roles), "Billing")
+        self.assertIsNone(collector.fallback_role(["AdministratorAccess", "IAMFullAccess"]))
+        self.assertFalse(collector.is_privileged_role("AdministratorAccessory"))
+        sso = self.sso({"111111111111": roles, "222222222222": ["AdministratorAccess"]})
+        with patch.object(collector.boto3, "client", return_value=sso):
+            failures: list = []
+            found = collector.discover_accounts(
+                "t", "eu-west-1", ["SecurityAudit"], failures, allow_fallback_role=True)
+        self.assertEqual([(a["accountId"], a["roleName"]) for a in found], [("111111111111", "Billing")])
+        self.assertEqual(failures[0]["account_id"], "222222222222")
+        self.assertIn("never picks", failures[0]["error_message"])
 
     def test_default_role_preference_has_no_admin_and_admin_needs_opt_in(self):
         defaults = collector.build_parser().parse_args(["--user", "leaver@example.com"]).role_preference
@@ -160,8 +175,10 @@ class DiscoveryTests(unittest.TestCase):
             failures: list = []
             self.assertEqual(collector.discover_accounts("t", "eu-west-1", defaults, failures), [])
             self.assertEqual(failures[0]["error_code"], "NoPreferredRole")
+            self.assertEqual(collector.discover_accounts(
+                "t", "eu-west-1", defaults, [], allow_fallback_role=True), [])
             found = collector.discover_accounts(
-                "t", "eu-west-1", defaults, [], allow_fallback_role=True)
+                "t", "eu-west-1", [*defaults, "AdministratorAccess"], [])
             self.assertEqual(found[0]["roleName"], "AdministratorAccess")
 
     def test_role_listing_failure_is_reported(self):

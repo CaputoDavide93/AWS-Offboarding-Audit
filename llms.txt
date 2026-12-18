@@ -10,8 +10,8 @@ Key facts:
 - Output: an HTML dashboard, a Markdown report and a JSON summary. Severity ranks what an action can do, not intent; the 1 to 10 review priority orders evidence for a human and is not a probability of wrongdoing.
 - Safety: only read calls (IAM Identity Center, CloudTrail, CloudTrail Lake queries, and describe/get/list/head calls on IAM, EC2, RDS, KMS, Lambda and S3). The full list is in the README.
 - Install: `python3 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, copy `audit-config.example.yaml` to `audit-config.yaml`, run `aws sso login`, then `src/aws_offboarding_dashboard.py --config audit-config.yaml --preflight`.
-- Requirements: Python 3.10 or newer; for a real run, IAM Identity Center access with a read-only permission set such as SecurityAudit or ReadOnlyAccess in each account.
-- Tested on: Python 3.11 on Linux (CI) and Python 3.14 on macOS, with the unit tests and the synthetic sample. Collection against a real AWS organisation is not covered by the tests and is unverified here. Windows is untested.
+- Requirements: Python 3.12 or newer; for a real run, IAM Identity Center access with a read-only permission set such as SecurityAudit or ReadOnlyAccess in each account.
+- Tested on: Python 3.12 and 3.14 on Linux (CI) and Python 3.14 on macOS, with the unit tests and the synthetic sample. Collection against a real AWS organisation is not covered by the tests and is unverified here. Windows is untested.
 - Network use: an optional download of a pinned, hash-verified event catalogue from GitHub (`--no-enrich` skips it); an optional external analysis pass with `--analyze` that sends a hashed findings digest; the report links web fonts when opened in a browser.
 - Limits: Event History covers 90 days and management events only; identity matching is approximate for Identity Center sessions; denied state checks stay "unknown".
 - Independent project, not affiliated with or endorsed by Amazon Web Services.
