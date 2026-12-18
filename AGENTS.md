@@ -23,6 +23,7 @@ Run `make check` before and after every change; anything green before stays gree
 | `src/aws_audit_report.py` | Report builder (HTML, Markdown, findings, ratings) |
 | `src/aws_current_state.py` | Best-effort current-state checks for the user |
 | `src/aws_cloudtrail_lake.py` | CloudTrail Lake queries |
+| `src/audit_files.py` | Opens evidence files with owner-only permissions |
 | `src/audit_baseline.py`, `src/audit_intel.py`, `src/audit_analyst.py` | Baselines, reference data, optional analysis pass |
 | `tests/` | unittest suite; needs no AWS access. `tests/fixtures/gen_sample.py` writes synthetic events |
 | `tools/` | `secret_scan.py`, `gen_diagram.py`, `brand/`, `screenshots/` |

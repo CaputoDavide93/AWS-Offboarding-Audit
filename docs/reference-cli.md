@@ -65,6 +65,7 @@ want the raw event JSON, or need `--archive`/`--encrypt-recipient`.
 | `--include-reads` | flag | off | Include read-only events |
 | `--loose` | flag | off | Loose identity matching |
 | `--role-preference` | str list | — | SSO role names to try, in order |
+| `--allow-fallback-role` | flag | off | Use another permission set (alphabetical, possibly `AdministratorAccess`) when none of `--role-preference` exists. Without it the account is skipped and listed as uncovered |
 | `--accounts` | str list | — | Restrict to these account IDs |
 | `--account-concurrency` | int | 4 | Parallel accounts swept at once |
 | `--region-concurrency` | int | 3 | Parallel regions swept per account |
@@ -112,6 +113,7 @@ on report rendering (e.g. against `sample.json`).
 | `--sso-session` | str | — | SSO session name |
 | `--start-url` | str | — | SSO start URL |
 | `--role-preference` | str list | — | SSO role names to try, in order |
+| `--allow-fallback-role` | flag | off | As for the collector |
 | `--out` | path | `aws_offboarding_state.json` | Output snapshot path |
 
 Checks IAM users/roles, Lambda function URLs, EBS snapshots, S3 buckets,
